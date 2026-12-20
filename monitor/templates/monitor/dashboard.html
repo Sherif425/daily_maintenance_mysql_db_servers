@@ -1,0 +1,20 @@
+{% extends "monitor/base.html" %}
+{% block content %}
+<h1>Topologies</h1>
+{% if perms.monitor.add_topology %}<p><a class="btn" href="{% url 'monitor:topology_new' %}">Add topology</a></p>{% endif %}
+<table>
+  <tr><th>Name</th><th>Type</th><th>Servers</th><th>Last check</th><th>Result</th><th></th></tr>
+  {% for t, run in rows %}
+  <tr>
+    <td><a href="{{ t.get_absolute_url }}">{{ t.name }}</a>{% if not t.enabled %} <span class="muted">(not scheduled)</span>{% endif %}</td>
+    <td>{{ t.get_kind_display }}</td>
+    <td>{{ t.servers.count }}</td>
+    <td>{% if run %}<a href="{{ run.get_absolute_url }}">{{ run.started|date:"Y-m-d H:i" }}</a>{% else %}<span class="muted">never</span>{% endif %}</td>
+    <td>{% include "monitor/_counts.html" %}</td>
+    <td><form class="inline" method="post" action="{% url 'monitor:topology_run' t.pk %}">{% csrf_token %}<button class="btn small">Run checks</button></form></td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="6" class="muted">No topologies yet. Add one, then add its servers.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}MySQL Health{% endblock %}</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2430; --muted:#5b6575; --line:#e2e6ec; --accent:#2457c5;
+          --crit:#a1121a; --err:#d1435b; --warn:#b26b00; --info:#4a6fa5; --ok:#1d7a46; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { background:#1d2430; color:#fff; padding:10px 24px; display:flex; gap:24px; align-items:center; }
+  header a { color:#cfd8e6; text-decoration:none; } header a:hover { color:#fff; }
+  header .brand { font-weight:600; color:#fff; margin-right:12px; }
+  header .spacer { flex:1; }
+  main { max-width:1200px; margin:24px auto; padding:0 24px; }
+  h1 { font-size:22px; margin:0 0 16px; } h2 { font-size:17px; margin:24px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
+  a { color:var(--accent); }
+  .muted { color:var(--muted); }
+  .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600; color:#fff; white-space:nowrap; }
+  .sev-critical { background:var(--crit); } .sev-error { background:var(--err); }
+  .sev-warning { background:var(--warn); } .sev-info { background:var(--info); } .sev-ok { background:var(--ok); }
+  .risk-safe { background:var(--ok); } .risk-caution { background:var(--warn); } .risk-danger { background:var(--crit); }
+  .st-fixed { background:var(--ok); } .st-fix_failed { background:var(--err); } .st-ignored { background:#8a94a3; } .st-open { background:#6b7686; }
+  .btn { display:inline-block; padding:6px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff;
+         text-decoration:none; cursor:pointer; font:inherit; }
+  .btn.secondary { background:#fff; color:var(--accent); }
+  .btn.danger { background:var(--crit); border-color:var(--crit); }
+  .btn.small { padding:2px 8px; font-size:12px; }
+  form.inline { display:inline; }
+  pre { background:#0f1520; color:#e5ebf3; padding:12px; border-radius:6px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
+  .detail { white-space:pre-wrap; color:var(--muted); margin-top:4px; }
+  .messages { list-style:none; padding:0; }
+  .messages li { padding:10px 14px; border-radius:6px; margin-bottom:8px; }
+  .messages .success { background:#e3f4ea; } .messages .error { background:#fbe5e8; } .messages .warning { background:#fdf1dc; } .messages .info { background:#e6eefb; }
+  .counts span { margin-right:6px; }
+  details summary { cursor:pointer; }
+  .filters a { margin-right:10px; }
+  input[type=text], input[type=password], input[type=number], select, textarea { padding:6px; border:1px solid var(--line); border-radius:4px; font:inherit; width:100%; max-width:420px; }
+  .form-row { margin-bottom:12px; } .helptext { color:var(--muted); font-size:12px; display:block; } .errorlist { color:var(--err); }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="{% url 'monitor:dashboard' %}">MySQL Health</a>
+  {% if user.is_authenticated %}
+  <a href="{% url 'monitor:dashboard' %}">Topologies</a>
+  <a href="{% url 'monitor:fix_log' %}">Fix log</a>
+  <a href="{% url 'monitor:catalog' %}">Checks</a>
+  {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+  <span class="spacer"></span>
+  <span>{{ user.get_username }}</span>
+  <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn small secondary">Log out</button></form>
+  {% endif %}
+</header>
+<main>
+  {% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

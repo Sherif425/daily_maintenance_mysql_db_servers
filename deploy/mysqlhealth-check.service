@@ -1,0 +1,12 @@
+# Daily health check. Install with:
+#   sudo cp deploy/mysqlhealth-check.* /etc/systemd/system/ && sudo systemctl enable --now mysqlhealth-check.timer
+[Unit]
+Description=MySQL Health daily checks
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=mysqlhealth
+WorkingDirectory=/opt/mysqlhealth
+EnvironmentFile=/opt/mysqlhealth/.env
+ExecStart=/opt/mysqlhealth/.venv/bin/python manage.py run_checks --purge

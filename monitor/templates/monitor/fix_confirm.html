@@ -1,0 +1,47 @@
+{% extends "monitor/base.html" %}
+{% block title %}Fix · MySQL Health{% endblock %}
+{% block content %}
+<h1>Fix: {{ finding.title }}</h1>
+<div class="card">
+  <p><span class="badge sev-{{ finding.severity }}">{{ finding.get_severity_display }}</span>
+     on <strong>{{ finding.server.name|default:"(topology)" }}</strong> in <a href="{{ finding.run.get_absolute_url }}">{{ finding.run.topology.name }}</a></p>
+  {% if finding.detail %}<div class="detail">{{ finding.detail }}</div>{% endif %}
+</div>
+{% if fix %}
+<div class="card">
+  <h2 style="margin-top:0">{{ fix.title }} <span class="badge risk-{{ fix.risk }}">{{ fix.risk }}</span></h2>
+  <p>{{ risk_help }}</p>
+  {% if fix.notes %}<p><strong>Note:</strong> {{ fix.notes }}</p>{% endif %}
+  {% if target %}<p>Runs on <strong>{{ target.name }}</strong> ({{ target.address }}) as <code>{{ target.username }}</code>{% if fix.kind == "mysqlsh" %} through MySQL Shell{% endif %}:</p>{% endif %}
+  {% if statements %}<pre>{% for s in statements %}{{ s }};
+{% endfor %}</pre>{% endif %}
+  {% if error %}<p class="errorlist">{{ error }}</p>{% endif %}
+
+  {% if not is_latest %}
+    <p>A newer check run exists. Open the <a href="{{ finding.run.topology.latest_run.get_absolute_url }}">latest run</a> to fix current problems.</p>
+  {% elif finding.status == "fixed" %}
+    <p>This finding is already fixed.</p>
+  {% elif not can_fix %}
+    <p class="muted">You need the “Can apply fixes to MySQL servers” permission to run fixes.</p>
+  {% elif statements %}
+  <form method="post">{% csrf_token %}
+    {% if fix.risk != "safe" %}
+      <p><label><input type="checkbox" name="confirm" value="yes"> I have read the statements above and want to run them.</label></p>
+    {% endif %}
+    {% if fix.risk == "danger" %}
+      <p><label>Type the server name <strong>{{ target.name }}</strong> to confirm:<br><input type="text" name="typed" autocomplete="off"></label></p>
+    {% endif %}
+    <button class="btn {% if fix.risk == 'danger' %}danger{% endif %}">Run fix</button>
+    <a class="btn secondary" href="{{ finding.run.get_absolute_url }}">Cancel</a>
+  </form>
+  {% endif %}
+</div>
+{% else %}
+<p>{{ error }}</p>
+{% endif %}
+{% if finding.manual_steps %}<h2>Doing it by hand</h2><pre>{{ finding.manual_steps }}</pre>{% endif %}
+{% if history %}
+<h2>Earlier attempts</h2>
+<ul>{% for a in history %}<li><a href="{% url 'monitor:fix_action' a.pk %}">{{ a.executed_at|date:"Y-m-d H:i:s" }}</a> by {{ a.executed_by|default:"scheduler" }}: {{ a.success|yesno:"succeeded,failed" }}</li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}

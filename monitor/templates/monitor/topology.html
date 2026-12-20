@@ -1,0 +1,40 @@
+{% extends "monitor/base.html" %}
+{% block title %}{{ topology.name }} · MySQL Health{% endblock %}
+{% block content %}
+<h1>{{ topology.name }} <span class="muted" style="font-weight:normal">· {{ topology.get_kind_display }}</span></h1>
+{% if topology.description %}<p>{{ topology.description }}</p>{% endif %}
+<p>
+  <form class="inline" method="post" action="{% url 'monitor:topology_run' topology.pk %}">{% csrf_token %}<button class="btn">Run checks now</button></form>
+  {% if perms.monitor.change_topology %}<a class="btn secondary" href="{% url 'monitor:topology_edit' topology.pk %}">Edit</a>{% endif %}
+  {% if perms.monitor.add_server %}<a class="btn secondary" href="{% url 'monitor:server_new' %}?topology={{ topology.pk }}">Add server</a>{% endif %}
+</p>
+<p class="muted">Scheduled daily run: {{ topology.enabled|yesno:"on,off" }} · Automatic SAFE fixes: {{ topology.auto_fix_safe|yesno:"on,off" }}</p>
+
+<h2>Servers</h2>
+<table>
+  <tr><th>Name</th><th>Address</th><th>User</th><th>TLS</th><th></th></tr>
+  {% for s in servers %}
+  <tr>
+    <td>{{ s.name }}{% if not s.enabled %} <span class="muted">(disabled)</span>{% endif %}</td>
+    <td>{{ s.address }}</td><td>{{ s.username }}</td><td>{{ s.ssl_ca|yesno:"verified,off" }}</td>
+    <td>
+      <form class="inline" method="post" action="{% url 'monitor:server_test' s.pk %}">{% csrf_token %}<button class="btn small secondary">Test connection</button></form>
+      {% if perms.monitor.change_server %}<a class="btn small secondary" href="{% url 'monitor:server_edit' s.pk %}">Edit</a>{% endif %}
+    </td>
+  </tr>
+  {% empty %}<tr><td colspan="5" class="muted">No servers yet.</td></tr>{% endfor %}
+</table>
+
+<h2>Check runs</h2>
+<table>
+  <tr><th>Started</th><th>By</th><th>Status</th><th>Result</th></tr>
+  {% for run in runs %}
+  <tr>
+    <td><a href="{{ run.get_absolute_url }}">{{ run.started|date:"Y-m-d H:i:s" }}</a></td>
+    <td>{{ run.triggered_by }}</td><td>{{ run.get_status_display }}</td>
+    <td>{% include "monitor/_counts.html" %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="4" class="muted">No runs yet.</td></tr>{% endfor %}
+</table>
+{% if runs.has_other_pages %}<p>{% if runs.has_previous %}<a href="?page={{ runs.previous_page_number }}">Newer</a>{% endif %} {% if runs.has_next %}<a href="?page={{ runs.next_page_number }}">Older</a>{% endif %}</p>{% endif %}
+{% endblock %}

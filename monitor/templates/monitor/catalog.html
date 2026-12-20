@@ -1,0 +1,8 @@
+{% extends "monitor/base.html" %}
+{% block content %}
+<h1>Checks</h1>
+<table>
+  <tr><th>Check</th><th>What it looks for</th><th>Category</th><th>Topologies</th></tr>
+  {% for c in checks %}<tr><td><code>{{ c.id }}</code></td><td>{{ c.description }}</td><td>{{ c.category }}</td><td>{{ c.kinds }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

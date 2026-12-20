@@ -1,0 +1,8 @@
+Django>=5.2,<6.2
+PyMySQL>=1.1
+cryptography>=42
+whitenoise>=6.6
+# Optional: only if the app's own database is MySQL (APP_DB_ENGINE=mysql)
+# mysqlclient>=2.2
+# Optional: production WSGI server
+# gunicorn>=22

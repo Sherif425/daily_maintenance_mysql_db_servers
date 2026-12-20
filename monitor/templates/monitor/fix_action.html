@@ -1,0 +1,14 @@
+{% extends "monitor/base.html" %}
+{% block content %}
+<h1>Fix {{ action.fix_id }} on {{ action.server_label }}</h1>
+<p>
+  {% if action.success %}<span class="badge sev-ok">succeeded</span>{% else %}<span class="badge sev-error">failed</span>{% endif %}
+  {% if action.verified %}<span class="badge sev-ok">re-check: problem gone</span>{% elif action.verified == False %}<span class="badge sev-warning">re-check: problem still found</span>{% endif %}
+  <span class="badge risk-{{ action.risk }}">{{ action.risk }}</span>
+  <span class="muted">{{ action.executed_at|date:"Y-m-d H:i:s" }} by {{ action.executed_by|default:"scheduler" }}{% if action.automatic %} (automatic){% endif %}</span>
+</p>
+{% if action.finding %}<p>Finding: {{ action.finding.title }} · <a href="{{ action.finding.run.topology.get_absolute_url }}">{{ action.finding.run.topology.name }}</a>
+{% with latest=action.finding.run.topology.latest_run %}{% if latest %} · <a href="{{ latest.get_absolute_url }}">latest check run</a>{% endif %}{% endwith %}</p>{% endif %}
+<h2>Output</h2>
+<pre>{{ action.output }}</pre>
+{% endblock %}
