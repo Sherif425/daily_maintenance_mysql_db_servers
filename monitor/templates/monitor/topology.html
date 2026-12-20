@@ -11,8 +11,15 @@
 <p class="muted">Scheduled daily run: {{ topology.enabled|yesno:"on,off" }} · Automatic SAFE fixes: {{ topology.auto_fix_safe|yesno:"on,off" }}</p>
 
 <h2>Servers</h2>
+{% if not servers %}
+<div class="card">
+  <p><strong>No servers yet.</strong> Add the MySQL server{% if topology.kind != "single" %}s{% endif %} to check: host or IP address, port, and the MySQL user and password the app logs in with.</p>
+  {% if perms.monitor.add_server %}<a class="btn" href="{% url 'monitor:server_new' %}?topology={{ topology.pk }}">Add server</a>{% endif %}
+</div>
+{% endif %}
+{% if servers %}
 <table>
-  <tr><th>Name</th><th>Address</th><th>User</th><th>TLS</th><th></th></tr>
+  <tr><th>Name</th><th>Host / IP : port</th><th>MySQL user</th><th>TLS</th><th></th></tr>
   {% for s in servers %}
   <tr>
     <td>{{ s.name }}{% if not s.enabled %} <span class="muted">(disabled)</span>{% endif %}</td>
@@ -22,8 +29,9 @@
       {% if perms.monitor.change_server %}<a class="btn small secondary" href="{% url 'monitor:server_edit' s.pk %}">Edit</a>{% endif %}
     </td>
   </tr>
-  {% empty %}<tr><td colspan="5" class="muted">No servers yet.</td></tr>{% endfor %}
+  {% endfor %}
 </table>
+{% endif %}
 
 <h2>Check runs</h2>
 <table>

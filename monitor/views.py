@@ -1,13 +1,14 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .checks import REGISTRY
 from .db import MySQLClient
 from .fixes import DANGER, RISK_HELP, SAFE
-from .forms import ServerForm, TopologyForm
+from .forms import FirstServerForm, ServerForm, TopologyForm
 from .models import CheckRun, Finding, FixAction, Server, Topology
 from .runner import FixRefused, apply_fix, fix_target, preview_fix, run_checks
 
@@ -166,10 +167,57 @@ def check_catalog(request):
 def topology_edit(request, pk=None):
     topology = get_object_or_404(Topology, pk=pk) if pk else None
     form = TopologyForm(request.POST or None, instance=topology)
-    if request.method == "POST" and form.is_valid():
-        topology = form.save()
+    if topology:
+        if request.method == "POST" and form.is_valid():
+            topology = form.save()
+            return redirect(topology)
+        return render(request, "monitor/form.html", {"title": "Edit topology", "sections": [("", "", form)]})
+
+    # New topology: ask for the first server on the same page, so it can be checked right away.
+    server_form = FirstServerForm(request.POST or None, prefix="server")
+    if request.method == "POST" and form.is_valid() and server_form.is_valid():
+        with transaction.atomic():
+            topology = form.save()
+            server = server_form.save(commit=False)
+            server.topology = topology
+            server.save()
+        _report_connection(request, server)
         return redirect(topology)
-    return render(request, "monitor/form.html", {"form": form, "title": "Topology"})
+    return render(
+        request,
+        "monitor/form.html",
+        {
+            "title": "Add topology",
+            "sections": [
+                (
+                    "Topology",
+                    "A group of servers that are checked together: one server, a source and its replicas, "
+                    "or the members of a group or cluster.",
+                    form,
+                ),
+                (
+                    "First server",
+                    "How the app connects to MySQL. For replication, Group Replication or InnoDB Cluster, "
+                    "add this one now and the other servers on the next page.",
+                    server_form,
+                ),
+            ],
+        },
+    )
+
+
+def _report_connection(request, server):
+    try:
+        client = MySQLClient(server)
+        version = client.version_string
+        client.close()
+        messages.success(request, f"Saved. Connected to {server.name} ({server.address}): MySQL {version}.")
+    except Exception as exc:  # noqa: BLE001
+        messages.warning(
+            request,
+            f"Saved, but the app cannot connect to {server.name} ({server.address}): {exc}. "
+            "Check the address, port, user and password with Edit.",
+        )
 
 
 @permission_required("monitor.add_server")
@@ -179,8 +227,10 @@ def server_edit(request, pk=None):
     form = ServerForm(request.POST or None, instance=server, initial=initial)
     if request.method == "POST" and form.is_valid():
         server = form.save()
+        _report_connection(request, server)
         return redirect(server.topology)
-    return render(request, "monitor/form.html", {"form": form, "title": "Server"})
+    title = f"Edit server {server.name}" if server else "Add server"
+    return render(request, "monitor/form.html", {"title": title, "sections": [("", "", form)]})
 
 
 @login_required
