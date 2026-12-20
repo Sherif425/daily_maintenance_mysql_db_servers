@@ -126,45 +126,99 @@ class AppTests(TestCase):
         self.assertEqual(run.critical_count, 1)
 
 
+def topology_post(kind, hosts, **extra):
+    data = {
+        "name": "t1",
+        "kind": kind,
+        "enabled": "on",
+        "login-username": "mon",
+        "login-password": "pw",
+        "member-TOTAL_FORMS": "9",
+        "member-INITIAL_FORMS": "0",
+        "member-MIN_NUM_FORMS": "0",
+        "member-MAX_NUM_FORMS": "9",
+    }
+    for i, host in enumerate(hosts):
+        data[f"member-{i}-host"] = host
+        data[f"member-{i}-port"] = "3306"
+    data.update(extra)
+    return data
+
+
 @override_settings(FIELD_ENCRYPTION_KEY=KEY)
 class AddTopologyTests(TestCase):
     def setUp(self):
         self.client.force_login(User.objects.create_superuser("admin", password="pw"))
 
-    def test_new_topology_form_asks_for_server_address_and_login(self):
+    def post(self, *args, **kwargs):
+        with (
+            mock.patch("monitor.views.MySQLClient", side_effect=OSError("unreachable")),
+            mock.patch("monitor.discovery.MySQLClient", side_effect=OSError("unreachable")),
+        ):
+            return self.client.post("/topology/new/", topology_post(*args, **kwargs), follow=True)
+
+    def test_form_asks_for_addresses_and_login(self):
         page = self.client.get("/topology/new/").content.decode()
-        for label in ("Host or IP address", "Port", "MySQL user", "Password"):
+        for label in ("Host or IP address", "Port", "MySQL user", "Password", "Add another server"):
             self.assertIn(label, page)
 
-    def test_new_topology_creates_first_server(self):
-        data = {
-            "name": "db01",
-            "kind": "single",
-            "enabled": "on",
-            "server-name": "db01",
-            "server-host": "10.0.0.15",
-            "server-port": "3306",
-            "server-username": "mysqlhealth",
-            "server-password": "pw",
-        }
-        with mock.patch("monitor.views.MySQLClient", side_effect=OSError("unreachable")):
-            resp = self.client.post("/topology/new/", data, follow=True)
+    def test_single_instance_creates_one_server(self):
+        resp = self.post("single", ["10.0.0.15"])
         server = Server.objects.get()
-        self.assertEqual((server.topology.name, server.host, server.port), ("db01", "10.0.0.15", 3306))
+        self.assertEqual(
+            (server.topology.name, server.host, server.port, server.name), ("t1", "10.0.0.15", 3306, "10.0.0.15")
+        )
         self.assertEqual(server.get_password(), "pw")
         self.assertContains(resp, "cannot connect")
 
-    def test_new_topology_needs_server_host(self):
-        resp = self.client.post(
-            "/topology/new/",
-            {
-                "name": "db01",
-                "kind": "single",
-                "server-name": "db01",
-                "server-port": "3306",
-                "server-username": "u",
-                "server-password": "p",
-            },
-        )
-        self.assertEqual(resp.status_code, 200)
+    def test_cluster_creates_every_member_with_shared_login(self):
+        self.post("innodb_cluster", ["10.0.0.1", "10.0.0.2", "10.0.0.3"])
+        servers = Server.objects.order_by("host")
+        self.assertEqual([s.host for s in servers], ["10.0.0.1", "10.0.0.2", "10.0.0.3"])
+        self.assertTrue(all(s.username == "mon" and s.get_password() == "pw" for s in servers))
+
+    def test_replication_needs_source_and_replica(self):
+        resp = self.post("async", ["10.0.0.1"])
+        self.assertContains(resp, "Enter the source and at least one replica")
         self.assertFalse(Topology.objects.exists())
+
+    def test_missing_host_or_duplicates_rejected(self):
+        self.assertContains(self.post("single", []), "host or IP address")
+        self.assertContains(self.post("group", ["a", "a"]), "entered twice")
+        self.assertFalse(Topology.objects.exists())
+
+
+@override_settings(FIELD_ENCRYPTION_KEY=KEY)
+class DiscoveryTests(TestCase):
+    def test_finds_other_cluster_members(self):
+        from monitor.discovery import discover_members
+
+        from .fakes import FakeClient
+
+        topo = Topology.objects.create(name="c", kind=Topology.INNODB_CLUSTER)
+        s = Server(topology=topo, name="first", host="10.0.0.1", username="mon")
+        s.set_password("pw")
+        s.save()
+        client = FakeClient(
+            variables={"server_uuid": "u1"},
+            rules=[
+                (
+                    r"cluster_metadata.instances",
+                    [
+                        {"address": "ic1:3306", "mysql_server_uuid": "u1"},
+                        {"address": "ic2:3306", "mysql_server_uuid": "u2"},
+                        {"address": "ic3.example.com:3307", "mysql_server_uuid": "u3"},
+                    ],
+                ),
+                (r"replication_group_members", [{"MEMBER_ID": "u2", "MEMBER_HOST": "ic2", "MEMBER_PORT": 3306}]),
+            ],
+        )
+        with mock.patch("monitor.discovery.MySQLClient", return_value=client):
+            added, error = discover_members(topo)
+        self.assertEqual(error, "")
+        self.assertEqual(
+            [(a.name, a.host, a.port) for a in added], [("ic2", "ic2", 3306), ("ic3", "ic3.example.com", 3307)]
+        )
+        self.assertEqual(added[0].get_password(), "pw")
+        with mock.patch("monitor.discovery.MySQLClient", return_value=client):
+            self.assertEqual(discover_members(topo)[0], [])

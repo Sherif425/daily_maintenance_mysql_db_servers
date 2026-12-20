@@ -42,7 +42,13 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Open http://127.0.0.1:8000, log in and click **Add topology**. The same page asks for the first server's host or IP address, port, MySQL user and password, and the app tries to connect when you save. For replication, Group Replication or InnoDB Cluster, add the other members with **Add server** on the topology page. Then click **Run checks now**.
+Open http://127.0.0.1:8000, log in and click **Add topology**. Pick the type, and the page asks for the servers that type needs:
+
+- **Single instance**: one host or IP address and port.
+- **Source/replica**: the source first, then each replica.
+- **Group Replication / InnoDB Cluster**: every member, or just one. When you save, the app reads the group membership (and, for InnoDB Cluster, the cluster metadata) from it and adds the other members with the same login. **Find group/cluster members** on the topology page does the same later, for example after you add a member to the cluster.
+
+Enter the MySQL user and password once for all of them. The app tries to connect when you save and tells you if it can't. Then click **Run checks now**.
 
 You can also add servers from a script. The password comes from an environment variable so it does not end up in shell history:
 

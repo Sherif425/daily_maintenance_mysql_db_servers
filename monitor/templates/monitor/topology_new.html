@@ -1,0 +1,92 @@
+{% extends "monitor/base.html" %}
+{% block title %}Add topology · MySQL Health{% endblock %}
+{% block content %}
+<h1>Add topology</h1>
+<form method="post" id="topology-form">{% csrf_token %}
+  <div class="card">
+    <h2 style="margin-top:0">Topology</h2>
+    <p class="muted">A group of servers that are checked together.</p>
+    {{ form.non_field_errors }}
+    {% for field in form %}
+    <div class="form-row">
+      <label>{{ field.label }}{% if field.field.required %} *{% endif %}<br>{{ field }}</label>
+      {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+      {{ field.errors }}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0" id="servers-heading">Servers</h2>
+    <p class="muted" id="servers-hint">Where the app connects to.</p>
+    {% if member_error %}<ul class="errorlist"><li>{{ member_error }}</li></ul>{% endif %}
+    {{ members.management_form }}
+    {{ members.non_form_errors }}
+    <table class="members">
+      <tr><th style="width:9em"></th><th>Host or IP address</th><th style="width:8em">Port</th><th>Name (optional)</th></tr>
+      {% for m in members %}
+      <tr class="member-row" data-index="{{ forloop.counter0 }}">
+        <td class="member-label">Server {{ forloop.counter }}</td>
+        <td>{{ m.host }}{{ m.host.errors }}</td>
+        <td>{{ m.port }}{{ m.port.errors }}</td>
+        <td>{{ m.name }}{{ m.name.errors }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    <p><button type="button" class="btn small secondary" id="add-member">Add another server</button></p>
+
+    <h2>MySQL login</h2>
+    <p class="muted">Used for every server above. You can change it per server later.</p>
+    {{ login.non_field_errors }}
+    {% for field in login %}
+    <div class="form-row">
+      <label>{{ field.label }}{% if field.field.required %} *{% endif %}<br>{{ field }}</label>
+      {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+      {{ field.errors }}
+    </div>
+    {% endfor %}
+  </div>
+  <button class="btn">Save</button>
+</form>
+
+{{ member_rows|json_script:"member-rows" }}
+<script>
+(function () {
+  const rowsByKind = JSON.parse(document.getElementById("member-rows").textContent);
+  const kind = document.getElementById("id_kind");
+  const rows = Array.from(document.querySelectorAll(".member-row"));
+  const addBtn = document.getElementById("add-member");
+  const heading = document.getElementById("servers-heading");
+  const hint = document.getElementById("servers-hint");
+  const text = {
+    single: ["Server", "Where the app connects to: the server's host or IP address and port."],
+    async: ["Source and replicas", "Enter the source (master) first, then each replica (slave). The app works out which is which from replication status."],
+    group: ["Group members", "Enter every member of the group, or just one: when you save, the app reads the group membership from it and adds the other members with the same login."],
+    innodb_cluster: ["Cluster members", "Enter every member of the cluster, or just one: when you save, the app reads the cluster metadata from it and adds the other members with the same login."],
+  };
+  function filled(row) { return row.querySelector("input[name$='-host']").value.trim() !== ""; }
+  function label(i) {
+    if (kind.value === "single") return "Server";
+    if (kind.value === "async") return i === 0 ? "Source" : "Replica " + i;
+    return "Member " + (i + 1);
+  }
+  let shown = 0;
+  function render() {
+    const base = rowsByKind[kind.value] || 1;
+    const lastFilled = rows.reduce((acc, r, i) => (filled(r) ? i + 1 : acc), 0);
+    if (kind.value === "single") shown = 1;
+    else shown = Math.max(base, lastFilled, Math.min(shown, rows.length));
+    rows.forEach((r, i) => {
+      r.style.display = i < shown ? "" : "none";
+      r.querySelector(".member-label").textContent = label(i);
+    });
+    addBtn.style.display = kind.value === "single" || shown >= rows.length ? "none" : "";
+    heading.textContent = text[kind.value][0];
+    hint.textContent = text[kind.value][1];
+  }
+  addBtn.addEventListener("click", () => { shown = Math.min(shown + 1, rows.length); render(); });
+  kind.addEventListener("change", () => { shown = 0; render(); });
+  render();
+})();
+</script>
+{% endblock %}
