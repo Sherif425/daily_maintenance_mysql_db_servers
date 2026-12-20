@@ -1,0 +1,15 @@
+{% extends "monitor/base.html" %}
+{% block content %}
+<h1>{{ title }}</h1>
+<form method="post" class="card">{% csrf_token %}
+  {% for field in form %}
+  <div class="form-row">
+    <label>{{ field.label }}{% if field.field.required %} *{% endif %}<br>{{ field }}</label>
+    {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+    {{ field.errors }}
+  </div>
+  {% endfor %}
+  {{ form.non_field_errors }}
+  <button class="btn">Save</button>
+</form>
+{% endblock %}

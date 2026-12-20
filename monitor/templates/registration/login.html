@@ -1,0 +1,9 @@
+{% extends "monitor/base.html" %}
+{% block content %}
+<h1>Log in</h1>
+<form method="post" class="card" style="max-width:420px">{% csrf_token %}
+  {{ form.as_p }}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="btn">Log in</button>
+</form>
+{% endblock %}

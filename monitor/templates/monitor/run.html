@@ -1,0 +1,44 @@
+{% extends "monitor/base.html" %}
+{% block title %}{{ run.topology.name }} check · MySQL Health{% endblock %}
+{% block content %}
+<h1><a href="{{ run.topology.get_absolute_url }}">{{ run.topology.name }}</a> · check run {{ run.started|date:"Y-m-d H:i:s" }}</h1>
+<p>{% include "monitor/_counts.html" %} <span class="muted">by {{ run.triggered_by|default:"?" }} · {{ run.get_status_display }}</span></p>
+{% if run.notes %}<pre>{{ run.notes }}</pre>{% endif %}
+{% if not is_latest %}<div class="card">This is an older run. Fixes can only be applied from <a href="{{ run.topology.latest_run.get_absolute_url }}">the latest run</a>.</div>{% endif %}
+<p class="filters">Show:
+  <a href="?">all</a>
+  <a href="?severity=critical">critical</a> <a href="?severity=error">errors</a>
+  <a href="?severity=warning">warnings</a> <a href="?severity=info">info</a>
+  <a href="?show=all">including ignored</a>
+  <form class="inline" method="post" action="{% url 'monitor:topology_run' run.topology.pk %}">{% csrf_token %}<button class="btn small">Run checks again</button></form>
+</p>
+<table>
+  <tr><th>Severity</th><th>Server</th><th>Finding</th><th>Fix</th></tr>
+  {% for f in findings %}
+  <tr>
+    <td><span class="badge sev-{{ f.severity }}">{{ f.get_severity_display }}</span><div class="muted" style="font-size:12px">{{ f.category }}</div></td>
+    <td>{{ f.server.name|default:"(topology)" }}</td>
+    <td>
+      <strong>{{ f.title }}</strong>
+      {% if f.detail or f.manual_steps %}
+      <details><summary class="muted">Details</summary>
+        {% if f.detail %}<div class="detail">{{ f.detail }}</div>{% endif %}
+        {% if f.manual_steps %}<p><strong>How to fix by hand:</strong></p><pre>{{ f.manual_steps }}</pre>{% endif %}
+        <div class="muted" style="font-size:12px">check: {{ f.check_id }}</div>
+      </details>
+      {% endif %}
+    </td>
+    <td style="white-space:nowrap">
+      {% if f.status != "open" %}<span class="badge st-{{ f.status }}">{{ f.get_status_display }}</span><br>{% endif %}
+      {% if f.fix and f.status != "fixed" and f.status != "ignored" %}
+        <a class="btn small" href="{% url 'monitor:finding_fix' f.pk %}">Fix…</a>
+        <span class="badge risk-{{ f.fix.risk }}">{{ f.fix.risk }}</span>
+      {% endif %}
+      {% if f.status == "open" or f.status == "ignored" %}
+      <form class="inline" method="post" action="{% url 'monitor:finding_ignore' f.pk %}">{% csrf_token %}<button class="btn small secondary">{% if f.status == "ignored" %}Un-ignore{% else %}Ignore{% endif %}</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% empty %}<tr><td colspan="4" class="muted">Nothing found.</td></tr>{% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "monitor/base.html" %}
+{% block content %}
+<h1>Fix log</h1>
+<table>
+  <tr><th>When</th><th>Fix</th><th>Server</th><th>Risk</th><th>By</th><th>Result</th></tr>
+  {% for a in actions %}
+  <tr>
+    <td><a href="{% url 'monitor:fix_action' a.pk %}">{{ a.executed_at|date:"Y-m-d H:i:s" }}</a></td>
+    <td>{{ a.fix_id }}</td><td>{{ a.server_label }}</td>
+    <td><span class="badge risk-{{ a.risk }}">{{ a.risk }}</span></td>
+    <td>{{ a.executed_by|default:"scheduler" }}{% if a.automatic %} (auto){% endif %}</td>
+    <td>{{ a.success|yesno:"ok,failed" }}{% if a.verified %}, verified{% elif a.verified == False %}, still present{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="6" class="muted">No fixes applied yet.</td></tr>{% endfor %}
+</table>
+{% if actions.has_other_pages %}<p>{% if actions.has_previous %}<a href="?page={{ actions.previous_page_number }}">Newer</a>{% endif %} {% if actions.has_next %}<a href="?page={{ actions.next_page_number }}">Older</a>{% endif %}</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,7 @@
+{% if run %}<span class="counts">
+{% if run.critical_count %}<span class="badge sev-critical">{{ run.critical_count }} critical</span>{% endif %}
+{% if run.error_count %}<span class="badge sev-error">{{ run.error_count }} error</span>{% endif %}
+{% if run.warning_count %}<span class="badge sev-warning">{{ run.warning_count }} warning</span>{% endif %}
+{% if run.info_count %}<span class="badge sev-info">{{ run.info_count }} info</span>{% endif %}
+{% if not run.critical_count and not run.error_count and not run.warning_count %}<span class="badge sev-ok">healthy</span>{% endif %}
+</span>{% else %}<span class="muted">never checked</span>{% endif %}

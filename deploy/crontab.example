@@ -1,0 +1,2 @@
+# Daily at 06:00. Add with `crontab -e` for the user that runs the app.
+0 6 * * * cd /opt/mysqlhealth && set -a && . ./.env && set +a && .venv/bin/python manage.py run_checks --purge >> /var/log/mysqlhealth.log 2>&1
