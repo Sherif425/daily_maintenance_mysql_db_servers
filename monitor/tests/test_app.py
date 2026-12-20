@@ -124,3 +124,47 @@ class AppTests(TestCase):
             call_command("run_checks", "--fail-on", "critical", stdout=mock.MagicMock())
         run = self.topo.latest_run()
         self.assertEqual(run.critical_count, 1)
+
+
+@override_settings(FIELD_ENCRYPTION_KEY=KEY)
+class AddTopologyTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser("admin", password="pw"))
+
+    def test_new_topology_form_asks_for_server_address_and_login(self):
+        page = self.client.get("/topology/new/").content.decode()
+        for label in ("Host or IP address", "Port", "MySQL user", "Password"):
+            self.assertIn(label, page)
+
+    def test_new_topology_creates_first_server(self):
+        data = {
+            "name": "db01",
+            "kind": "single",
+            "enabled": "on",
+            "server-name": "db01",
+            "server-host": "10.0.0.15",
+            "server-port": "3306",
+            "server-username": "mysqlhealth",
+            "server-password": "pw",
+        }
+        with mock.patch("monitor.views.MySQLClient", side_effect=OSError("unreachable")):
+            resp = self.client.post("/topology/new/", data, follow=True)
+        server = Server.objects.get()
+        self.assertEqual((server.topology.name, server.host, server.port), ("db01", "10.0.0.15", 3306))
+        self.assertEqual(server.get_password(), "pw")
+        self.assertContains(resp, "cannot connect")
+
+    def test_new_topology_needs_server_host(self):
+        resp = self.client.post(
+            "/topology/new/",
+            {
+                "name": "db01",
+                "kind": "single",
+                "server-name": "db01",
+                "server-port": "3306",
+                "server-username": "u",
+                "server-password": "p",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(Topology.objects.exists())

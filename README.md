@@ -42,7 +42,7 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Open http://127.0.0.1:8000, log in, click **Add topology**, then **Add server** for each mysqld. Use **Test connection** to confirm the account works, then **Run checks now**.
+Open http://127.0.0.1:8000, log in and click **Add topology**. The same page asks for the first server's host or IP address, port, MySQL user and password, and the app tries to connect when you save. For replication, Group Replication or InnoDB Cluster, add the other members with **Add server** on the topology page. Then click **Run checks now**.
 
 You can also add servers from a script. The password comes from an environment variable so it does not end up in shell history:
 

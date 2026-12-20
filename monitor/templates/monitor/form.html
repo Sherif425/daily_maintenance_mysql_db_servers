@@ -1,15 +1,21 @@
 {% extends "monitor/base.html" %}
 {% block content %}
 <h1>{{ title }}</h1>
-<form method="post" class="card">{% csrf_token %}
-  {% for field in form %}
-  <div class="form-row">
-    <label>{{ field.label }}{% if field.field.required %} *{% endif %}<br>{{ field }}</label>
-    {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
-    {{ field.errors }}
+<form method="post">{% csrf_token %}
+  {% for heading, intro, form in sections %}
+  <div class="card">
+    {% if heading %}<h2 style="margin-top:0">{{ heading }}</h2>{% endif %}
+    {% if intro %}<p class="muted">{{ intro }}</p>{% endif %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+    <div class="form-row">
+      <label>{{ field.label }}{% if field.field.required %} *{% endif %}<br>{{ field }}</label>
+      {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+      {{ field.errors }}
+    </div>
+    {% endfor %}
   </div>
   {% endfor %}
-  {{ form.non_field_errors }}
   <button class="btn">Save</button>
 </form>
 {% endblock %}
