@@ -7,8 +7,9 @@ from django.views.decorators.http import require_POST
 
 from .checks import REGISTRY
 from .db import MySQLClient
+from .discovery import discover_members
 from .fixes import DANGER, RISK_HELP, SAFE
-from .forms import FirstServerForm, ServerForm, TopologyForm
+from .forms import MEMBER_ROWS, LoginForm, MemberFormSet, ServerForm, TopologyForm
 from .models import CheckRun, Finding, FixAction, Server, Topology
 from .runner import FixRefused, apply_fix, fix_target, preview_fix, run_checks
 
@@ -173,37 +174,87 @@ def topology_edit(request, pk=None):
             return redirect(topology)
         return render(request, "monitor/form.html", {"title": "Edit topology", "sections": [("", "", form)]})
 
-    # New topology: ask for the first server on the same page, so it can be checked right away.
-    server_form = FirstServerForm(request.POST or None, prefix="server")
-    if request.method == "POST" and form.is_valid() and server_form.is_valid():
-        with transaction.atomic():
-            topology = form.save()
-            server = server_form.save(commit=False)
-            server.topology = topology
-            server.save()
-        _report_connection(request, server)
-        return redirect(topology)
+    # New topology: ask for its servers on the same page. The rows shown depend on the type (see the template).
+    login = LoginForm(request.POST or None, prefix="login")
+    members = MemberFormSet(request.POST or None, prefix="member")
+    if request.method == "POST":
+        forms_ok = form.is_valid() & login.is_valid() & members.is_valid()
+        rows = [m.cleaned_data for m in members if m.cleaned_data.get("host")] if members.is_valid() else []
+        member_error = ""
+        if forms_ok:
+            kind = form.cleaned_data["kind"]
+            _, required = MEMBER_ROWS[kind]
+            if kind == Topology.SINGLE and len(rows) != 1:
+                member_error = "Enter the server's host or IP address."
+            elif len(rows) < required:
+                member_error = (
+                    "Enter the source and at least one replica."
+                    if kind == Topology.ASYNC
+                    else "Enter the host or IP address of at least one member."
+                )
+            addresses = [(r["host"].strip().lower(), r.get("port") or 3306) for r in rows]
+            if len(set(addresses)) != len(addresses):
+                member_error = "The same host and port is entered twice."
+        if forms_ok and not member_error:
+            with transaction.atomic():
+                topology = form.save()
+                for i, r in enumerate(rows):
+                    host = r["host"].strip()
+                    server = Server(
+                        topology=topology,
+                        name=(r.get("name") or "").strip() or host,
+                        host=host,
+                        port=r.get("port") or 3306,
+                        username=login.cleaned_data["username"],
+                        ssl_ca=login.cleaned_data["ssl_ca"],
+                    )
+                    if Server.objects.filter(topology=topology, name=server.name).exists():
+                        server.name = f"{server.name}-{i + 1}"
+                    server.set_password(login.cleaned_data["password"])
+                    server.save()
+            for server in topology.servers.all():
+                _report_connection(request, server)
+            _discover(request, topology)
+            return redirect(topology)
+    else:
+        member_error = ""
     return render(
         request,
-        "monitor/form.html",
+        "monitor/topology_new.html",
         {
-            "title": "Add topology",
-            "sections": [
-                (
-                    "Topology",
-                    "A group of servers that are checked together: one server, a source and its replicas, "
-                    "or the members of a group or cluster.",
-                    form,
-                ),
-                (
-                    "First server",
-                    "How the app connects to MySQL. For replication, Group Replication or InnoDB Cluster, "
-                    "add this one now and the other servers on the next page.",
-                    server_form,
-                ),
-            ],
+            "form": form,
+            "login": login,
+            "members": members,
+            "member_error": member_error,
+            "member_rows": {k: v[0] for k, v in MEMBER_ROWS.items()},
         },
     )
+
+
+def _discover(request, topology):
+    added, error = discover_members(topology)
+    if added:
+        messages.success(
+            request,
+            f"Found {len(added)} more member(s) of the "
+            f"{'cluster' if topology.kind == Topology.INNODB_CLUSTER else 'group'} and added them: "
+            + ", ".join(f"{s.name} ({s.address})" for s in added)
+            + ". They use the same MySQL user and password. These are the names the members report for "
+            "themselves; if the app cannot reach one by that name, edit it to use its IP address.",
+        )
+    elif error:
+        messages.warning(request, error)
+    return added, error
+
+
+@permission_required("monitor.add_server")
+@require_POST
+def topology_discover(request, pk):
+    topology = get_object_or_404(Topology, pk=pk)
+    added, error = _discover(request, topology)
+    if not added and not error:
+        messages.info(request, "No new members found: every member of the group is already listed.")
+    return redirect(topology)
 
 
 def _report_connection(request, server):
@@ -228,6 +279,8 @@ def server_edit(request, pk=None):
     if request.method == "POST" and form.is_valid():
         server = form.save()
         _report_connection(request, server)
+        if not pk:
+            _discover(request, server.topology)
         return redirect(server.topology)
     title = f"Edit server {server.name}" if server else "Add server"
     return render(request, "monitor/form.html", {"title": title, "sections": [("", "", form)]})

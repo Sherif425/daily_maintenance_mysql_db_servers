@@ -10,6 +10,7 @@ urlpatterns = [
     path("topology/<int:pk>/", views.topology_detail, name="topology"),
     path("topology/<int:pk>/edit/", views.topology_edit, name="topology_edit"),
     path("topology/<int:pk>/run/", views.topology_run, name="topology_run"),
+    path("topology/<int:pk>/discover/", views.topology_discover, name="topology_discover"),
     path("server/new/", views.server_edit, name="server_new"),
     path("server/<int:pk>/edit/", views.server_edit, name="server_edit"),
     path("server/<int:pk>/test/", views.server_test, name="server_test"),

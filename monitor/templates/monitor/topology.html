@@ -6,7 +6,9 @@
 <p>
   <form class="inline" method="post" action="{% url 'monitor:topology_run' topology.pk %}">{% csrf_token %}<button class="btn">Run checks now</button></form>
   {% if perms.monitor.change_topology %}<a class="btn secondary" href="{% url 'monitor:topology_edit' topology.pk %}">Edit</a>{% endif %}
-  {% if perms.monitor.add_server %}<a class="btn secondary" href="{% url 'monitor:server_new' %}?topology={{ topology.pk }}">Add server</a>{% endif %}
+  {% if perms.monitor.add_server %}<a class="btn secondary" href="{% url 'monitor:server_new' %}?topology={{ topology.pk }}">Add server</a>
+  {% if topology.uses_group_replication and servers %}<form class="inline" method="post" action="{% url 'monitor:topology_discover' topology.pk %}">{% csrf_token %}<button class="btn secondary">Find {% if topology.kind == "innodb_cluster" %}cluster{% else %}group{% endif %} members</button></form>{% endif %}
+  {% endif %}
 </p>
 <p class="muted">Scheduled daily run: {{ topology.enabled|yesno:"on,off" }} · Automatic SAFE fixes: {{ topology.auto_fix_safe|yesno:"on,off" }}</p>
 

@@ -48,13 +48,44 @@ class ServerForm(forms.ModelForm):
         return server
 
 
-class FirstServerForm(ServerForm):
-    """The first server, entered on the same page as a new topology."""
+class LoginForm(forms.Form):
+    """MySQL login shared by every server entered on the new-topology page."""
 
-    class Meta(ServerForm.Meta):
-        fields = ["name", "host", "port", "username", "password", "ssl_ca"]
+    username = forms.CharField(
+        label="MySQL user",
+        max_length=80,
+        help_text="The account the app logs in with on every server. See deploy/monitor_user.sql for its grants. "
+        "For InnoDB Cluster fixes use a cluster admin account.",
+    )
+    password = forms.CharField(widget=forms.PasswordInput(render_value=False), help_text="Stored encrypted.")
+    ssl_ca = forms.CharField(
+        label="TLS CA file (optional)",
+        max_length=500,
+        required=False,
+        help_text="Path to a CA file. When set, TLS is required and verified.",
+    )
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["password"].required = True
-        self.fields["password"].help_text = "Stored encrypted."
+
+class MemberForm(forms.Form):
+    """One server row on the new-topology page. Rows without a host are ignored."""
+
+    host = forms.CharField(
+        label="Host or IP address",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "10.0.0.15 or db01.example.com"}),
+    )
+    port = forms.IntegerField(label="Port", initial=3306, min_value=1, max_value=65535, required=False)
+    name = forms.CharField(
+        label="Name (optional)",
+        max_length=100,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "defaults to the host"}),
+    )
+
+
+MAX_MEMBERS = 9
+MemberFormSet = forms.formset_factory(MemberForm, extra=MAX_MEMBERS, max_num=MAX_MEMBERS)
+
+# How many server rows to show for each topology type, and the fewest that must be filled in.
+MEMBER_ROWS = {Topology.SINGLE: (1, 1), Topology.ASYNC: (2, 2), Topology.GROUP: (3, 1), Topology.INNODB_CLUSTER: (3, 1)}
